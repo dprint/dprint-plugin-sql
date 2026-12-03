@@ -107,6 +107,7 @@ const buildJob = job("build", {
       name: "Lint workflow generation",
       run: [
         "./.github/workflows/ci.ts --lint",
+        "./.github/workflows/publish_crate.ts --lint",
         "./.github/workflows/publish_npm.ts --lint",
         "./.github/workflows/release.ts --lint",
       ],
