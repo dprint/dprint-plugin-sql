@@ -69,4 +69,4 @@ It isn't run in CI. Run it after changing the lexer, parser or layout, and befor
 ## Releases
 
 - Manual: trigger the `release` workflow with patch/minor
-- On tag push: CI creates a GitHub release with `plugin.wasm`, and `publish_npm` publishes to npm
+- On tag push: CI creates a GitHub release with `plugin.wasm`, `publish_npm` publishes to npm, and `publish_crate` publishes to crates.io
