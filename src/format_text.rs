@@ -55,7 +55,10 @@ fn format_text_inner(
   }
   let list = parse(tokens, text, config.dialect, &arena)?;
   let result = print(&list, text, config, &arena);
-  verify(tokens, &result, config, &arena)?;
+  // an already formatted file has the same tokens, so there's no need to lex it again
+  if !is_same_text(&result, text) {
+    verify(tokens, &result, config, &arena)?;
+  }
   Ok(Some(result))
 }
 
@@ -72,7 +75,9 @@ pub(crate) fn format_embedded(text: &str, config: &Configuration) -> Option<Stri
   }
   let list = parser::parse(tokens, config.dialect, arena.bump()).ok()?;
   let result = print(&list, text, &config, &arena);
-  verify(tokens, &result, &config, &arena).ok()?;
+  if !is_same_text(&result, text) {
+    verify(tokens, &result, &config, &arena).ok()?;
+  }
   Some(result)
 }
 
