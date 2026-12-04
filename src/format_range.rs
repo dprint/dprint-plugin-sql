@@ -39,9 +39,9 @@ pub fn format_text_range(
   format_text_range_with_arena_pool(file_path, text, range, config, None)
 }
 
-/// Formats the range, creating the arena from the pool when one is provided so its memory is
-/// reused between formats.
-pub(crate) fn format_text_range_with_arena_pool(
+/// Formats the range like [`format_text_range`], creating the arena from the pool when one is
+/// provided so its memory is reused between formats.
+pub fn format_text_range_with_arena_pool(
   file_path: &Path,
   text: &str,
   range: Range<usize>,

@@ -11,7 +11,9 @@ mod parser;
 pub use error::FormatError;
 pub use error::ParseError;
 pub use format_range::format_text_range;
+pub use format_range::format_text_range_with_arena_pool;
 pub use format_text::format_text;
+pub use format_text::format_text_with_arena_pool;
 
 #[cfg(feature = "tracing")]
 pub use format_text::trace_file;
