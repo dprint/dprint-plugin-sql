@@ -27,8 +27,9 @@ pub fn format_text(file_path: &Path, text: &str, config: &Configuration) -> Resu
 }
 
 /// Formats the text, creating the arena from the pool when one is provided so its memory is
-/// reused between formats.
-pub(crate) fn format_text_with_arena_pool(
+/// reused between formats. Formatting many files with the same pool (ex. one kept for each thread)
+/// is quicker than [`format_text`], which allocates the memory again for each file.
+pub fn format_text_with_arena_pool(
   _file_path: &Path,
   text: &str,
   config: &Configuration,
