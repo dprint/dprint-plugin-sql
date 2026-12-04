@@ -257,16 +257,17 @@ impl<'a> Lexer<'a, '_> {
   }
 
   fn skip_whitespace(&mut self) {
-    while let Some(c) = self.peek() {
-      match c {
-        '\n' => {
+    // the whitespace between tokens is only ever ASCII, so it's read a byte at a time
+    while let Some(&b) = self.text.as_bytes().get(self.pos) {
+      match b {
+        b'\n' => {
           self.newlines += 1;
           self.line_start = true;
         }
-        ' ' | '\t' | '\r' | '\x0b' | '\x0c' => self.space = true,
+        b' ' | b'\t' | b'\r' | b'\x0b' | b'\x0c' => self.space = true,
         _ => return,
       }
-      self.pos += c.len_utf8();
+      self.pos += 1;
     }
   }
 
@@ -343,6 +344,13 @@ impl<'a> Lexer<'a, '_> {
 
   /// A command to the client, which takes up a line of its own.
   fn line_command(&mut self) -> Option<TokenKind> {
+    // outside of Oracle, the commands are `DELIMITER`, `GO`, `/` and sqlcmd's `:` commands, so a
+    // line starting with anything else is SQL without reading the rest of it
+    let may_be_command = self.dialect == Dialect::Oracle
+      || matches!(self.text.as_bytes()[self.pos], b'd' | b'D' | b'g' | b'G' | b'/' | b':');
+    if !may_be_command {
+      return None;
+    }
     let line = self.rest_of_line();
     let trimmed = line.trim_end_matches(is_space);
     let first_word_len = trimmed.find(is_space).unwrap_or(trimmed.len());
@@ -577,17 +585,23 @@ impl<'a> Lexer<'a, '_> {
     kind: TokenKind,
     backslash_escapes: bool,
   ) -> Result<TokenKind, LexError> {
-    let mut chars = self.text[self.pos + 1..].char_indices();
-    while let Some((i, c)) = chars.next() {
-      if backslash_escapes && c == '\\' {
-        chars.next();
-      } else if c == quote {
-        if self.text[self.pos + 1 + i + 1..].starts_with(quote) {
-          chars.next();
-        } else {
-          self.pos += 1 + i + 1;
-          return Ok(kind);
-        }
+    // the quotes and the backslash are ASCII, so they're looked for a byte at a time, which can't
+    // match a byte within another character
+    let bytes = self.text.as_bytes();
+    debug_assert!(quote.is_ascii());
+    let quote = quote as u8;
+    let mut i = self.pos + 1;
+    while let Some(offset) = bytes[i.min(bytes.len())..]
+      .iter()
+      .position(|&b| b == quote || (backslash_escapes && b == b'\\'))
+    {
+      i += offset;
+      if bytes[i] == b'\\' || bytes.get(i + 1) == Some(&quote) {
+        // what the backslash escapes, or the second quote of a doubled one
+        i += 2;
+      } else {
+        self.pos = i + 1;
+        return Ok(kind);
       }
     }
     Err(self.error(
@@ -1016,6 +1030,17 @@ impl<'a> Lexer<'a, '_> {
 
   fn eat_ident_chars(&mut self) {
     let allows_hash = matches!(self.dialect, Dialect::SqlServer | Dialect::Oracle);
+    if self.delimiter.is_none() {
+      // most names are ASCII, which is quicker to read a byte at a time, and the loop below reads
+      // whatever isn't
+      let bytes = self.text.as_bytes();
+      while bytes
+        .get(self.pos)
+        .is_some_and(|&b| b.is_ascii_alphanumeric() || b == b'_' || b == b'$' || (allows_hash && b == b'#'))
+      {
+        self.pos += 1;
+      }
+    }
     while let Some(c) = self.peek() {
       // the MySQL client ends a statement at its delimiter wherever it appears outside of a
       // string or comment, so `END$$` is `END` followed by the delimiter `$$`
