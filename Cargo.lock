@@ -130,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "dprint-plugin-sql"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "dprint-core",
  "dprint-development",
