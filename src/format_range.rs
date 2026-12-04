@@ -13,12 +13,12 @@ use crate::error::FormatError;
 use crate::format_text::create_arena;
 use crate::format_text::format_text_with_arena_pool;
 use crate::format_text::has_ignore_file_comment;
-use crate::format_text::is_same_text;
 use crate::format_text::lex;
 use crate::format_text::parse;
 use crate::format_text::print_items;
 use crate::format_text::strip_bom;
 use crate::format_text::verify;
+use dprint_core::plugins::is_same_text;
 
 /// Formats only the part of the text within the provided byte range.
 ///
