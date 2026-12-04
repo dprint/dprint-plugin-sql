@@ -260,9 +260,15 @@ fn tokens_equivalent(a: &[Token], b: &[Token], config: &Configuration, bump: &Bu
       _ => return false,
     }
   }
-  let a_comments = a.iter().filter(is_comment).map(comment_text);
-  let b_comments = b.iter().filter(is_comment).map(comment_text);
-  a_comments.eq(b_comments)
+  let mut a_comments = a.iter().filter(is_comment);
+  let mut b_comments = b.iter().filter(is_comment);
+  loop {
+    match (a_comments.next(), b_comments.next()) {
+      (None, None) => return true,
+      (Some(a), Some(b)) if (a.kind == b.kind && a.text == b.text) || comment_text(a) == comment_text(b) => {}
+      _ => return false,
+    }
+  }
 }
 
 fn comment_text<'a>(token: &'a Token) -> std::borrow::Cow<'a, str> {
@@ -284,14 +290,15 @@ fn token_equivalent(a: &Token, b: &Token, config: &Configuration, bump: &Bump) -
   if a.kind != b.kind {
     return false;
   }
-  if normalize_newlines(a.text) == normalize_newlines(b.text) {
+  // most tokens are the same text, which is quicker to compare than their normalized text
+  if a.text == b.text || normalize_newlines(a.text) == normalize_newlines(b.text) {
     return true;
   }
   match a.kind {
     TokenKind::Word => match config.uppercase {
       UppercaseKind::Preserve => false,
-      UppercaseKind::Upper => b.text == a.text.to_ascii_uppercase(),
-      UppercaseKind::Lower => b.text == a.text.to_ascii_lowercase(),
+      UppercaseKind::Upper => is_recased(a.text, b.text, u8::to_ascii_uppercase),
+      UppercaseKind::Lower => is_recased(a.text, b.text, u8::to_ascii_lowercase),
     },
     TokenKind::Directive | TokenKind::BatchSeparator => {
       a.text.trim_end_matches(lexer::is_space) == b.text.trim_end_matches(lexer::is_space)
@@ -299,6 +306,11 @@ fn token_equivalent(a: &Token, b: &Token, config: &Configuration, bump: &Bump) -
     TokenKind::DollarString => dollar_string_bodies_equivalent(a.text, b.text, config, bump),
     _ => false,
   }
+}
+
+/// Whether `b` is `a` with each byte changed by `recase`, without allocating the recased text.
+fn is_recased(a: &str, b: &str, recase: fn(&u8) -> u8) -> bool {
+  a.len() == b.len() && a.bytes().zip(b.bytes()).all(|(a, b)| recase(&a) == b)
 }
 
 fn dollar_string_bodies_equivalent(a: &str, b: &str, config: &Configuration, bump: &Bump) -> bool {
