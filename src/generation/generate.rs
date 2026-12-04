@@ -120,7 +120,7 @@ fn gen_statement<'a>(statement: &Statement<'a>, context: &mut Context<'a>) -> Pr
     if terminator.kind == TokenKind::Delimiter && terminator.space_before && !statement.elements.is_empty() {
       items.extend(space_if_not_start_of_line(context.arena));
     }
-    items.extend(ir_helpers::gen_from_string(context.arena, terminator.text));
+    items.extend(gen_text(context.arena, terminator.text));
   }
   for comment in statement.trailing_comments {
     items.extend(gen_trailing_comment(context.arena, comment));
@@ -1889,7 +1889,7 @@ fn gen_merge_when<'a>(body: &[Element<'a>], context: &mut Context<'a>) -> PrintI
 // ---- groups ----
 
 fn gen_group<'a>(group: &Group<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
-  let mut items = ir_helpers::gen_from_string(context.arena, group.open.text);
+  let mut items = gen_text(context.arena, group.open.text);
   let elements = &group.elements;
   if elements.iter().all(|e| e.is_comment()) {
     if !elements.is_empty() {
@@ -1906,7 +1906,7 @@ fn gen_group<'a>(group: &Group<'a>, context: &mut Context<'a>) -> PrintItems<'a>
       items.extend(ir_helpers::with_indent(comments));
       items.push_signal(Signal::NewLine);
     }
-    items.extend(ir_helpers::gen_from_string(context.arena, group.close.text));
+    items.extend(gen_text(context.arena, group.close.text));
     return items;
   }
 
@@ -1928,7 +1928,7 @@ fn gen_group<'a>(group: &Group<'a>, context: &mut Context<'a>) -> PrintItems<'a>
   } else {
     items.extend(gen_list(elements, ListStyle::InBrackets, force, context));
   }
-  items.extend(ir_helpers::gen_from_string(context.arena, group.close.text));
+  items.extend(gen_text(context.arena, group.close.text));
   items
 }
 
@@ -2212,7 +2212,7 @@ fn gen_token<'a>(token: &Token<'a>, is_keyword: bool, context: &mut Context<'a>)
     TokenKind::LineComment | TokenKind::BlockComment | TokenKind::TemplateLine => gen_comment(context.arena, token),
     TokenKind::DollarString if context.code_bodies.contains(&token.start) => gen_code_body(token, context),
     _ if token.is_multi_line() => gen_raw_text(context.arena, token.text),
-    _ => ir_helpers::gen_from_string(context.arena, token.text),
+    _ => gen_text(context.arena, token.text),
   }
 }
 
@@ -2264,6 +2264,17 @@ fn gen_raw_text<'a>(arena: &'a Arena, text: &'a str) -> PrintItems<'a> {
   let mut items = PrintItems::new(arena);
   items.push_force_current_line_indentation();
   items.extend(ir_helpers::gen_from_raw_string(arena, text));
+  items
+}
+
+/// The text of a token, which is usually on one line without tabs (ex. `,` or `(`), and is then
+/// written as it is rather than split into lines and the parts between its tabs.
+fn gen_text<'a>(arena: &'a Arena, text: &'a str) -> PrintItems<'a> {
+  if text.is_empty() || text.bytes().any(|b| b == b'\n' || b == b'\t') {
+    return ir_helpers::gen_from_string(arena, text);
+  }
+  let mut items = PrintItems::new(arena);
+  items.push_str_runtime_width_computed(text);
   items
 }
 
