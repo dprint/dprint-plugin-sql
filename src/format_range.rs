@@ -82,7 +82,9 @@ pub(crate) fn format_text_range_with_arena_pool(
     with_file_new_lines(&formatted, body),
     &body[original.end..]
   );
-  verify(tokens, &spliced, config, &arena)?;
+  if !is_same_text(&spliced, body) {
+    verify(tokens, &spliced, config, &arena)?;
+  }
   let result = format!("{}{}", &text[..bom_len], spliced);
   if is_same_text(&result, text) {
     Ok(None)
