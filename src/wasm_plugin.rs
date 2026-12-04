@@ -14,6 +14,7 @@ use dprint_core::plugins::PluginResolveConfigurationResult;
 use dprint_core::plugins::SyncFormatRequest;
 use dprint_core::plugins::SyncHostFormatRequest;
 use dprint_core::plugins::SyncPluginHandler;
+use dprint_core::plugins::decode_file_bytes;
 
 struct SqlPluginHandler;
 
@@ -65,8 +66,9 @@ impl SyncPluginHandler<Configuration> for SqlPluginHandler {
     request: SyncFormatRequest<Configuration>,
     _format_with_host: impl FnMut(SyncHostFormatRequest) -> FormatResult,
   ) -> FormatResult {
-    let file_text = String::from_utf8(request.file_bytes)?;
-    let result = match request.range {
+    let (file_text, encoding) = decode_file_bytes(request.file_bytes)?;
+    let range = request.range.map(|range| encoding.text_range(&file_text, range));
+    let result = match range {
       Some(range) => crate::format_range::format_text_range_with_arena_pool(
         request.file_path,
         &file_text,
@@ -82,7 +84,7 @@ impl SyncPluginHandler<Configuration> for SqlPluginHandler {
       ),
     }
     .map_err(FormatError::new)?;
-    Ok(result.map(|file_text| file_text.into_bytes()))
+    Ok(result.map(|file_text| encoding.encode(file_text)))
   }
 }
 
