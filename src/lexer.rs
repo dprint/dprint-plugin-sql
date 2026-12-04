@@ -344,6 +344,13 @@ impl<'a> Lexer<'a, '_> {
 
   /// A command to the client, which takes up a line of its own.
   fn line_command(&mut self) -> Option<TokenKind> {
+    // outside of Oracle, the commands are `DELIMITER`, `GO`, `/` and sqlcmd's `:` commands, so a
+    // line starting with anything else is SQL without reading the rest of it
+    let may_be_command = self.dialect == Dialect::Oracle
+      || matches!(self.text.as_bytes()[self.pos], b'd' | b'D' | b'g' | b'G' | b'/' | b':');
+    if !may_be_command {
+      return None;
+    }
     let line = self.rest_of_line();
     let trimmed = line.trim_end_matches(is_space);
     let first_word_len = trimmed.find(is_space).unwrap_or(trimmed.len());
