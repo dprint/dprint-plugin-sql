@@ -122,7 +122,7 @@ pub(crate) fn strip_bom(text: &str) -> &str {
 }
 
 pub(crate) fn lex<'t, 'b>(text: &'t str, dialect: Dialect, arena: &'b Arena) -> Result<&'b [Token<'t>], ParseError> {
-  lexer::lex(text, dialect, arena.bump()).map_err(|err| {
+  lexer::lex_with_capacity(text, dialect, arena.bump(), text.len() / BYTES_PER_TOKEN).map_err(|err| {
     let mut message = err.message;
     let is_quote_error = message.starts_with("unterminated string") || message.starts_with("unterminated quoted identifier");
     if is_quote_error && !matches!(dialect, Dialect::MySql | Dialect::BigQuery | Dialect::Snowflake) {
@@ -131,6 +131,10 @@ pub(crate) fn lex<'t, 'b>(text: &'t str, dialect: Dialect, arena: &'b Arena) -> 
     ParseError::new(render_diagnostic(text, err.span, &message))
   })
 }
+
+/// About how many bytes of a file there are for each of its tokens, which is fewer in data (ex.
+/// `(1, 'a'),`) than in code.
+const BYTES_PER_TOKEN: usize = 4;
 
 pub(crate) fn parse<'a>(
   tokens: &'a [Token<'a>],
@@ -233,7 +237,9 @@ pub(crate) fn verify(
   arena: &Arena,
 ) -> Result<(), FormatError> {
   let bump = arena.bump();
-  let formatted_tokens = lexer::lex(formatted, config.dialect, bump).map_err(|_| FormatError::WouldChangeCode)?;
+  // the formatted text has the same tokens when it's right
+  let formatted_tokens = lexer::lex_with_capacity(formatted, config.dialect, bump, original.len())
+    .map_err(|_| FormatError::WouldChangeCode)?;
   if tokens_equivalent(original, formatted_tokens, config, bump) {
     Ok(())
   } else {

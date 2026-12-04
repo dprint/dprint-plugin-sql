@@ -114,12 +114,23 @@ pub struct LexError {
 
 /// Splits the text into tokens, which are allocated in `bump`.
 pub fn lex<'t, 'b>(text: &'t str, dialect: Dialect, bump: &'b Bump) -> Result<&'b [Token<'t>], LexError> {
+  lex_with_capacity(text, dialect, bump, 0)
+}
+
+/// Splits the text into tokens like [`lex`], with room for `capacity` tokens to start with, since
+/// growing the tokens copies them within the arena and leaves the old copy there.
+pub fn lex_with_capacity<'t, 'b>(
+  text: &'t str,
+  dialect: Dialect,
+  bump: &'b Bump,
+  capacity: usize,
+) -> Result<&'b [Token<'t>], LexError> {
   let mut lexer = Lexer {
     text,
     pos: 0,
     dialect,
     delimiter: None,
-    tokens: BumpVec::new_in(bump),
+    tokens: BumpVec::with_capacity_in(capacity, bump),
     newlines: 0,
     space: false,
     line_start: true,
