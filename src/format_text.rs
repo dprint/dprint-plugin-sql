@@ -49,7 +49,7 @@ fn format_text_inner(
   config: &Configuration,
   arena_pool: Option<&ArenaPool>,
 ) -> Result<Option<String>, FormatError> {
-  let text = strip_bom(text);
+  let text = strip_leading_bom(text);
   let arena = create_arena(arena_pool);
   let tokens = lex(text, config.dialect, &arena)?;
   if has_ignore_file_comment(tokens) {
@@ -109,7 +109,7 @@ pub(crate) fn print_items<'a>(
 
 #[cfg(feature = "tracing")]
 pub fn trace_file(_file_path: &Path, text: &str, config: &Configuration) -> dprint_core::formatting::TracingResult {
-  let text = strip_bom(text);
+  let text = strip_leading_bom(text);
   let arena = Arena::new();
   let tokens = lexer::lex(text, config.dialect, arena.bump()).unwrap();
   let list = parser::parse(tokens, config.dialect, arena.bump()).unwrap();
@@ -120,6 +120,15 @@ pub fn trace_file(_file_path: &Path, text: &str, config: &Configuration) -> dpri
 
 pub(crate) fn strip_bom(text: &str) -> &str {
   text.strip_prefix("\u{FEFF}").unwrap_or(text)
+}
+
+/// Strips a bom along with any whitespace before it, since formatting removes that whitespace,
+/// which would leave the bom at the start of the file for the next format to strip.
+fn strip_leading_bom(text: &str) -> &str {
+  text
+    .trim_start_matches(lexer::is_space)
+    .strip_prefix('\u{FEFF}')
+    .unwrap_or(text)
 }
 
 pub(crate) fn lex<'t, 'b>(text: &'t str, dialect: Dialect, arena: &'b Arena) -> Result<&'b [Token<'t>], ParseError> {
@@ -329,6 +338,13 @@ mod test {
   fn strips_bom() {
     let config = ConfigurationBuilder::new().build();
     let file_text = format_text(Path::new("file.sql"), "\u{FEFF}SELECT 1;\n", &config).unwrap();
+    assert_eq!(file_text.unwrap(), "SELECT 1;\n");
+  }
+
+  #[test]
+  fn strips_bom_after_whitespace() {
+    let config = ConfigurationBuilder::new().build();
+    let file_text = format_text(Path::new("file.sql"), " \n\u{FEFF}SELECT 1;\n", &config).unwrap();
     assert_eq!(file_text.unwrap(), "SELECT 1;\n");
   }
 
