@@ -149,3 +149,18 @@ USE INDEX (i)
 CREATE TEMPORARY TABLE t (a int) ON COMMIT PRESERVE ROWS
 SELECT *
 FROM t USE INDEX (i)
+
+== should not start a statement at a column named like a T-SQL statement on a line of its own ==
+SELECT
+  close
+FROM prices
+WHERE
+  open > 1
+ORDER BY
+  print, save;
+
+[expect]
+SELECT close
+FROM prices
+WHERE open > 1
+ORDER BY print, save;
