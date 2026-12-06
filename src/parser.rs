@@ -224,6 +224,10 @@ impl<'a> Parser<'a> {
       if !elements.is_empty() && self.ends_statement(token, stops, &state, false) {
         break;
       }
+      // the query of a view or a `CREATE TABLE .. AS`, which is written as one
+      let is_cte_after_as = token.is_word("WITH")
+        && state.prev_word.is_some_and(|word| word.eq_ignore_ascii_case("AS"))
+        && self.is_cte_start(self.pos);
       let element = self.parse_element(&state)?;
       let ends = matches!(
         element,
@@ -234,6 +238,8 @@ impl<'a> Parser<'a> {
         && element
           .as_token()
           .is_some_and(|token| token.is_word("IS") || token.is_word("AS"));
+      state.cte_seen |= is_cte_after_as;
+      state.routine_body_seen |= is_routine_body_start;
       elements.push(element);
       if ends {
         break;
@@ -324,6 +330,9 @@ impl<'a> Parser<'a> {
     let prev_is = |words: &[&str]| words.iter().any(|word| word.eq_ignore_ascii_case(prev));
     let head = state.head.unwrap_or("");
     let head_is = |words: &[&str]| words.iter().any(|word| word.eq_ignore_ascii_case(head));
+    // the query of common table expressions, which may come after the start of a statement (ex.
+    // `CREATE VIEW v AS WITH c AS (..) SELECT ..`)
+    let in_cte = head_is(&["WITH"]) || state.cte_seen;
     if state.prev_is_comma_or_operator {
       return false;
     }
@@ -365,7 +374,7 @@ impl<'a> Parser<'a> {
         return false;
       }
       // a `CREATE` or `ALTER` only has a query after its `AS`, which the check above covers
-      return !head_is(&["INSERT", "REPLACE", "WITH", "EXPLAIN", "DESCRIBE", "DESC", "UPSERT"]);
+      return !in_cte && !head_is(&["INSERT", "REPLACE", "EXPLAIN", "DESCRIBE", "DESC", "UPSERT"]);
     }
     if is("INSERT") || is("UPDATE") || is("DELETE") || is("MERGE") || is("REPLACE") {
       // a join hint (ex. `LEFT MERGE JOIN`)
@@ -383,7 +392,7 @@ impl<'a> Parser<'a> {
       if (head_is(&["CREATE"]) && state.routine) || head_is(&["ALTER"]) {
         return false;
       }
-      return !(head_is(&["WITH"]) && state.main_dml.is_none());
+      return !(in_cte && state.main_dml.is_none());
     }
     if is("SET") {
       if head_is(&["ALTER", "CREATE", "REPLACE", "GRANT", "REVOKE"]) || state.handler {
@@ -402,7 +411,7 @@ impl<'a> Parser<'a> {
       if dml_is("INSERT") {
         return state.query_started;
       }
-      return !(head_is(&["WITH"]) && state.main_dml.is_none());
+      return !(in_cte && state.main_dml.is_none());
     }
     if is("EXEC") || is("EXECUTE") {
       if prev_is(&["WITH", "GRANT", "REVOKE", "DENY", "AS"]) || head_is(&["CREATE", "ALTER"]) {
@@ -474,6 +483,11 @@ impl<'a> Parser<'a> {
     {
       // an action of an `ALTER TABLE` (ex. MySQL's `TRUNCATE PARTITION`)
       if head_is(&["ALTER"]) {
+        return false;
+      }
+      // the declarations of an Oracle trigger (ex. `FOR EACH ROW DECLARE ..`), while a T-SQL
+      // routine's statements only come after its `AS`
+      if is("DECLARE") && state.routine && (!state.routine_body_seen || prev_is(&["ROW"])) {
         return false;
       }
       // a column or table named like one (ex. `SELECT open, close FROM prices`), which the
@@ -1415,6 +1429,10 @@ struct StatementState<'a> {
   object_kind_seen: bool,
   /// Whether the `SET` of an `UPDATE` has been seen.
   update_set_seen: bool,
+  /// Whether a `WITH` after an `AS` that begins common table expressions has been seen.
+  cte_seen: bool,
+  /// Whether the `AS` or `IS` before the body of a routine has been seen.
+  routine_body_seen: bool,
 }
 
 impl<'a> StatementState<'a> {

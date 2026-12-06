@@ -45,3 +45,45 @@ SELECT   2
 SELECT 1
 GO
 SELECT 2
+
+== should not separate the query of a view from its common table expressions ==
+CREATE VIEW v AS
+WITH c AS (SELECT 1 AS x)
+SELECT x FROM c;
+
+[expect]
+CREATE VIEW v AS
+WITH c AS (SELECT 1 AS x)
+SELECT x
+FROM c;
+
+== should not separate the declarations of a trigger from it ==
+CREATE OR REPLACE TRIGGER t BEFORE INSERT ON x FOR EACH ROW
+DECLARE
+  v NUMBER;
+BEGIN
+  NULL;
+END;
+
+[expect]
+CREATE OR REPLACE TRIGGER t BEFORE INSERT ON x FOR EACH ROW
+DECLARE
+  v NUMBER;
+BEGIN
+  NULL;
+END;
+
+== should not separate a routine from the body after its as ==
+CREATE PROCEDURE p AS SELECT 1;
+CREATE PROCEDURE q
+AS -- body
+SELECT 2;
+
+[expect]
+CREATE PROCEDURE p
+AS
+SELECT 1;
+
+CREATE PROCEDURE q
+AS -- body
+SELECT 2;
