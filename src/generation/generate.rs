@@ -52,6 +52,7 @@ pub(crate) fn gen_statement_list<'a>(
       if is_top_level
         && matches!(items[i - 1].kind, ItemKind::Statement(_))
         && !matches!(item.kind, ItemKind::Command(..))
+        && !is_routine_head(&items[i - 1])
       {
         newlines = newlines.max(usize::from(context.config.lines_between_queries.max(1)));
       }
@@ -70,6 +71,22 @@ fn is_glued_to_empty_statement(previous: &Item, item: &Item) -> bool {
   is_empty_statement
     && matches!(&item.kind, ItemKind::Statement(statement) if !statement.ignored)
     && item.first_token().is_some_and(|token| !token.space_before)
+}
+
+/// Whether `item` is the head of a T-SQL routine up to its `AS` (ex. `CREATE PROCEDURE p AS`),
+/// whose body is the statements after it rather than the next query.
+fn is_routine_head(item: &Item) -> bool {
+  let ItemKind::Statement(statement) = &item.kind else {
+    return false;
+  };
+  statement.terminator.is_none()
+    && statement
+      .elements
+      .iter()
+      .rev()
+      .find(|element| !element.as_token().is_some_and(|token| token.is_comment()))
+      .and_then(|element| element.as_token())
+      .is_some_and(|token| token.is_word("AS"))
 }
 
 fn gen_item<'a>(item: &Item<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
