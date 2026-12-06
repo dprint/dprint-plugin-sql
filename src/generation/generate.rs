@@ -65,29 +65,28 @@ pub(crate) fn gen_statement_list<'a>(
   result
 }
 
-/// Whether `item` is the head of a T-SQL routine up to its `AS` (ex. `CREATE PROCEDURE p AS`),
-/// whose body is the statements after it rather than the next query.
-fn is_routine_head(item: &Item) -> bool {
-  let ItemKind::Statement(statement) = &item.kind else {
-    return false;
-  };
-  let last = statement
-    .elements
-    .iter()
-    .rev()
-    .find(|element| !element.as_token().is_some_and(|token| token.is_comment()));
-  statement.terminator.is_none()
-    && last
-      .and_then(|element| element.as_token())
-      .is_some_and(|token| token.is_word("AS"))
-}
-
 /// Whether `item` directly follows a `;` that's a statement of its own, with nothing between them.
 fn is_glued_to_empty_statement(previous: &Item, item: &Item) -> bool {
   let is_empty_statement = matches!(&previous.kind, ItemKind::Statement(statement) if statement.elements.is_empty() && statement.trailing_comments.is_empty() && !statement.ignored);
   is_empty_statement
     && matches!(&item.kind, ItemKind::Statement(statement) if !statement.ignored)
     && item.first_token().is_some_and(|token| !token.space_before)
+}
+
+/// Whether `item` is the head of a T-SQL routine up to its `AS` (ex. `CREATE PROCEDURE p AS`),
+/// whose body is the statements after it rather than the next query.
+fn is_routine_head(item: &Item) -> bool {
+  let ItemKind::Statement(statement) = &item.kind else {
+    return false;
+  };
+  statement.terminator.is_none()
+    && statement
+      .elements
+      .iter()
+      .rev()
+      .find(|element| !element.as_token().is_some_and(|token| token.is_comment()))
+      .and_then(|element| element.as_token())
+      .is_some_and(|token| token.is_word("AS"))
 }
 
 fn gen_item<'a>(item: &Item<'a>, context: &mut Context<'a>) -> PrintItems<'a> {
