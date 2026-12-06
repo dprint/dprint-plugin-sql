@@ -42,7 +42,7 @@ To add configuration, specify a `"sql"` key in your dprint.json:
 | `lineWidth`           | `120`      | The width of a line the printer tries to stay under.                                                                                |
 | `indentWidth`         | `2`        | The number of spaces of an indent.                                                                                                  |
 | `useTabs`             | `false`    | Whether to indent with tabs.                                                                                                        |
-| `newLineKind`         | `lf`       | The kind of newline: `auto`, `crlf`, `lf` or `system`.                                                                              |
+| `newLineKind`         | `lf`       | The kind of newline: `auto`, `crlf` or `lf`.                                                                                        |
 | `linesBetweenQueries` | `1`        | The minimum number of line breaks between statements at the top level of the file.                                                  |
 | `joinsAsTopLevel`     | `false`    | Whether to write joins at the indentation of `FROM` rather than indented beneath it.                                                |
 
