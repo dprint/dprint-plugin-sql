@@ -1410,12 +1410,14 @@ fn split_list<'e, 'a>(arena: &'e Arena, elements: &'e [Element<'a>]) -> BumpVec<
   let count = segments.len();
   for (index, (segment, comma)) in segments.into_iter().enumerate() {
     let mut segment = segment;
-    // line comments on the line of the previous item's comma belong to it
+    // line comments on the line of the previous item's comma belong to it, as do block comments
+    // when no item follows them (ex. `SELECT a, /* b */`)
     if let Some(previous) = items.last_mut() {
+      let is_only_comments = segment.iter().all(|e| e.is_comment());
       while let Some(token) = segment
         .first()
         .and_then(|e| e.as_token())
-        .filter(|t| t.is_line_comment() && t.newlines_before == 0)
+        .filter(|t| (t.is_line_comment() || (is_only_comments && t.is_comment())) && t.newlines_before == 0)
       {
         previous.trailing_comments.push(token);
         segment = &segment[1..];
@@ -1888,7 +1890,16 @@ fn gen_merge_when<'a>(body: &[Element<'a>], context: &mut Context<'a>) -> PrintI
   let mut items = gen_fill(&body[..then_index], context);
   items.extend(space_if_not_start_of_line(context.arena));
   items.extend(gen_fill_ex(&body[then_index..then_index + 1], context, true));
-  let action = &body[then_index + 1..];
+  let mut action = &body[then_index + 1..];
+  // a comment on the line of the `THEN` stays on it
+  while let Some(comment) = action
+    .first()
+    .and_then(|e| e.as_token())
+    .filter(|token| token.is_comment() && token.newlines_before == 0)
+  {
+    items.extend(gen_trailing_comment(context.arena, comment));
+    action = &action[1..];
+  }
   if action.is_empty() {
     return items;
   }

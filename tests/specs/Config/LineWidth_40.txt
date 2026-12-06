@@ -48,3 +48,11 @@ SELECT close
 FROM prices
 WHERE open > 1
 ORDER BY close;
+
+== should keep a block comment after a trailing comma on its line ==
+SELECT first_column, second_column, /* trailing */
+
+[expect]
+SELECT
+  first_column,
+  second_column, /* trailing */
