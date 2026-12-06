@@ -30,3 +30,21 @@ ALTER TABLE users
     2,
     3
   );
+
+== should not start a statement at a column named like a T-SQL statement ==
+SELECT open, high, low, close, volume, adjusted_close FROM prices;
+SELECT close FROM prices WHERE open > 1 ORDER BY close;
+
+[expect]
+SELECT
+  open,
+  high,
+  low,
+  close,
+  volume,
+  adjusted_close
+FROM prices;
+SELECT close
+FROM prices
+WHERE open > 1
+ORDER BY close;

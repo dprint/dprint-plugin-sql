@@ -476,6 +476,14 @@ impl<'a> Parser<'a> {
       if head_is(&["ALTER"]) {
         return false;
       }
+      // a column or table named like one (ex. `SELECT open, close FROM prices`), which the
+      // formatter may write at the start of a line
+      if prev_is(&[
+        "SELECT", "DISTINCT", "FROM", "WHERE", "BY", "AND", "OR", "NOT", "HAVING", "JOIN", "INTO", "SET", "WHEN",
+      ]) || next.is_some_and(|next| matches!(next.kind, TokenKind::Comma | TokenKind::Dot | TokenKind::CloseParen))
+      {
+        return false;
+      }
       return !next_is_call && !prev_is(&["GRANT", "REVOKE", "DENY"]);
     }
     false
