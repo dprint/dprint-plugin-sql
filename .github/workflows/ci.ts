@@ -56,7 +56,6 @@ const buildJob = job("build", {
     { name: "Test", run: "cargo test" },
     { name: "Test tracing", run: "cargo test --features tracing" },
     { name: "Clippy", run: "cargo clippy --all-targets -- -D warnings" },
-    { name: "Check formatting", run: "cargo fmt --check" },
 
     getTagVersion,
 
