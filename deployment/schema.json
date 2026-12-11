@@ -2,6 +2,30 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://plugins.dprint.dev/dprint/dprint-plugin-sql/0.0.0/schema.json",
   "type": "object",
+  "x-plugin": {
+    "displayName": "sql",
+    "description": "SQL code formatter for PostgreSQL, MySQL, SQL Server, SQLite, Oracle, BigQuery and Snowflake, including stored procedures.",
+    "keywords": [
+      "sql",
+      "postgresql",
+      "postgres",
+      "plpgsql",
+      "mysql",
+      "sqlserver",
+      "tsql",
+      "sqlite",
+      "oracle",
+      "plsql",
+      "bigquery",
+      "snowflake",
+      "database"
+    ],
+    "configKey": "sql",
+    "fileExtensions": [
+      "sql"
+    ],
+    "configExcludes": []
+  },
   "x-playground": {
     "input": [
       "create table orders (id integer primary key, customer_id integer not null references customers(id),",
