@@ -180,3 +180,42 @@ GO
 CREATE PROCEDURE p WITH EXECUTE AS OWNER
 AS
 SELECT 1
+
+== should break a case after a string spanning lines that ends at the indentation ==
+CREATE PROCEDURE p AS
+BEGIN
+  IF @a = 1
+  BEGIN
+    WHILE @b < 2
+    BEGIN
+      IF @c IS NOT NULL
+      BEGIN
+        SET @sql = N'SELECT *
+FROM t
+' + CASE
+          WHEN @d IS NOT NULL THEN N'WHERE d = @d'
+        END;
+      END
+    END
+  END
+END
+
+[expect]
+CREATE PROCEDURE p
+AS
+BEGIN
+  IF @a = 1
+  BEGIN
+    WHILE @b < 2
+    BEGIN
+      IF @c IS NOT NULL
+      BEGIN
+        SET @sql = N'SELECT *
+FROM t
+' + CASE
+          WHEN @d IS NOT NULL THEN N'WHERE d = @d'
+        END;
+      END
+    END
+  END
+END
