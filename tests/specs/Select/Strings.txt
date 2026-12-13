@@ -78,3 +78,15 @@ line two' AS b, c FROM t;
 SELECT a, 'line one
 line two' AS b, c
 FROM t;
+
+== should keep the space after a string spanning lines that ends at the indentation ==
+SELECT CASE WHEN x = 'one
+abc' THEN 1 END AS y FROM t;
+
+[expect]
+SELECT
+  CASE
+    WHEN x = 'one
+abc' THEN 1
+  END AS y
+FROM t;

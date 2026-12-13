@@ -2302,10 +2302,20 @@ fn gen_nested_separated_values<'a>(
 /// Text written exactly as it is, including the line breaks within it. The first line is
 /// indented like any other, but the lines after it aren't, since the text is a token whose
 /// contents can't change (ex. a string spanning lines).
+///
+/// Those lines are written with the indentation reset rather than ignored, so that the printer
+/// knows the last of them starts at the first column. Otherwise it takes that line to start at
+/// the indentation, and when the text after the token reaches the indentation's column, takes
+/// that to be the start of the line and leaves out the space or line break that comes next (ex.
+/// `' + CASE` at an indentation of 8 columns was followed by `WHEN` with nothing between them).
 fn gen_raw_text<'a>(arena: &'a Arena, text: &'a str) -> PrintItems<'a> {
   let mut items = PrintItems::new(arena);
   items.push_force_current_line_indentation();
-  items.extend(ir_helpers::gen_from_raw_string(arena, text));
+  if text.contains('\n') {
+    items.extend(ir_helpers::with_reset_indent(ir_helpers::gen_from_string(arena, text)));
+  } else {
+    items.extend(ir_helpers::gen_from_raw_string(arena, text));
+  }
   items
 }
 
