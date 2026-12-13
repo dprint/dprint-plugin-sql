@@ -921,7 +921,10 @@ impl ClauseScan {
       }
       let allowed = match self.mode {
         Mode::Other | Mode::Routine | Mode::Declare | Mode::Exec | Mode::AlterTable => {
-          i == 0 || self.query || prev_is(&["AS", "IS", "QUERY", "EXPLAIN", "ANALYZE", "VERBOSE", "RETURN", "FOR"])
+          i == 0
+            || self.query
+            || prev_is(&["AS", "IS", "QUERY", "EXPLAIN", "ANALYZE", "VERBOSE", "RETURN", "FOR"])
+            || is_explain(elements)
         }
         _ => true,
       };
@@ -936,7 +939,8 @@ impl ClauseScan {
     if is("WITH") && is_cte_start(elements, i) {
       let allowed = i == 0
         || (self.mode == Mode::Insert && !self.insert_body)
-        || prev_is(&["AS", "IS", "QUERY", "EXPLAIN", "ANALYZE", "VERBOSE"]);
+        || prev_is(&["AS", "IS", "QUERY", "EXPLAIN", "ANALYZE", "VERBOSE"])
+        || (!self.query && is_explain(elements));
       if allowed {
         self.query = true;
         self.insert_body = true;
@@ -2696,6 +2700,15 @@ fn for_names_command(elements: &[Element], i: usize) -> bool {
   let is_grant_option =
     before_for.next().is_some_and(|e| e.is_word("OPTION")) && before_for.next().is_some_and(|e| e.is_word("GRANT"));
   is_policy || is_grant_option
+}
+
+/// Whether the elements are an `EXPLAIN`, whose query follows any options it has, which may end in
+/// brackets or a word (ex. `EXPLAIN (ANALYZE) SELECT ..` or SQLite's `EXPLAIN QUERY PLAN SELECT ..`).
+fn is_explain(elements: &[Element]) -> bool {
+  elements
+    .iter()
+    .find(|e| !e.is_comment())
+    .is_some_and(|e| e.is_word("EXPLAIN"))
 }
 
 /// Whether the elements are written over several lines however wide the line is, because of a

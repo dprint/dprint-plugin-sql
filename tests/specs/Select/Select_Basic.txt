@@ -212,3 +212,32 @@ EXPLAIN ANALYZE
 SELECT *
 FROM t
 WHERE id = 1;
+
+== should format the query of an explain after its options ==
+EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM t WHERE id = 1;
+EXPLAIN QUERY PLAN SELECT * FROM t WHERE id = 1;
+EXPLAIN USING TEXT SELECT * FROM t WHERE id = 1;
+
+[expect]
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT *
+FROM t
+WHERE id = 1;
+EXPLAIN QUERY PLAN
+SELECT *
+FROM t
+WHERE id = 1;
+EXPLAIN USING TEXT
+SELECT *
+FROM t
+WHERE id = 1;
+
+== should format the common table expressions of an explain after its options ==
+EXPLAIN (COSTS OFF) WITH c AS (SELECT a FROM t) SELECT a FROM c WHERE a = 1;
+
+[expect]
+EXPLAIN (COSTS OFF)
+WITH c AS (SELECT a FROM t)
+SELECT a
+FROM c
+WHERE a = 1;
