@@ -149,3 +149,26 @@ FROM t MATCH_RECOGNIZE (
   PATTERN (A B*)
   DEFINE B AS b > 1
 );
+
+== should leave a dollar-quoted comment of a procedure alone ==
+CREATE OR REPLACE PROCEDURE p()
+RETURNS VARCHAR
+LANGUAGE SQL
+COMMENT = $$Says hello to the caller.
+    Use it carefully  (twice).$$
+AS $$
+BEGIN
+  RETURN 'hi';
+END;
+$$;
+
+[expect]
+CREATE OR REPLACE PROCEDURE p()
+RETURNS VARCHAR
+LANGUAGE SQL COMMENT = $$Says hello to the caller.
+    Use it carefully  (twice).$$
+AS $$
+BEGIN
+  RETURN 'hi';
+END;
+$$;

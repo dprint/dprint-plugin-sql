@@ -393,3 +393,16 @@ CREATE FUNCTION g()
 RETURNS int
 AS $$ SELECT ( $$
 LANGUAGE sql;
+
+== should leave a dollar-quoted setting of a function alone ==
+CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql SET search_path = $$pg_catalog$$ AS $$BEGIN NULL; END$$;
+
+[expect]
+CREATE FUNCTION f()
+RETURNS void
+LANGUAGE plpgsql SET search_path = $$pg_catalog$$
+AS $$
+BEGIN
+  NULL;
+END
+$$;

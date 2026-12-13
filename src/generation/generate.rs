@@ -155,6 +155,9 @@ fn gen_ignored_statement<'a>(statement: &Statement<'a>, context: &mut Context<'a
 
 /// Marks the dollar-quoted strings in the statement that hold PL/pgSQL or SQL code (ex. the body
 /// of a function), which are formatted too.
+///
+/// That's the string of a `DO`, and the body after a routine's `AS`, but not the routine's other
+/// strings, which are text (ex. Snowflake's `COMMENT = $$..$$` or a `SET search_path = $$..$$`).
 fn collect_code_bodies(statement: &Statement, context: &mut Context) {
   let elements = statement.elements;
   let mut language = None;
@@ -174,12 +177,23 @@ fn collect_code_bodies(statement: &Statement, context: &mut Context) {
     None => is_do,
   };
   if is_code {
-    for element in elements {
-      if let Some(token) = element.as_token().filter(|token| token.kind == TokenKind::DollarString) {
+    for (i, element) in elements.iter().enumerate() {
+      if let Some(token) = element.as_token().filter(|token| token.kind == TokenKind::DollarString)
+        && (is_do || follows_as(&elements[..i]))
+      {
         context.code_bodies.insert(token.start);
       }
     }
   }
+}
+
+/// Whether the last of the elements other than comments is the word `AS`.
+fn follows_as(elements: &[Element]) -> bool {
+  elements
+    .iter()
+    .rev()
+    .find(|e| !e.is_comment())
+    .is_some_and(|e| e.is_word("AS"))
 }
 
 /// A statement's elements, which are runs of clauses with blocks of procedural code between them.
