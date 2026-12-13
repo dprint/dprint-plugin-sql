@@ -184,6 +184,10 @@ pub struct Group<'a> {
   pub open: Tok<'a>,
   pub elements: &'a [Element<'a>],
   pub close: Tok<'a>,
+  /// Whether the brackets are written over several lines however wide the line is, since on one
+  /// line they'd be read as something else: an array of the generic dialect that would be a T-SQL
+  /// quoted identifier (ex. `[1, 2,` then `3]`).
+  pub keep_multi_line: bool,
 }
 
 impl Group<'_> {
