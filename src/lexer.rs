@@ -709,13 +709,12 @@ impl<'a> Lexer<'a, '_> {
     if follows_value || self.open_brackets > 0 {
       return false;
     }
-    let line = self.rest_of_line();
-    match line[1..].find(']') {
-      Some(index) => {
-        let content = &line[1..1 + index];
-        !content.is_empty() && !content.contains('[') && !content.trim_matches(is_space).is_empty()
-      }
-      None => false,
+    // only as far as the first `[`, `]` or line break, since reading the rest of the line at each `[`
+    // is quadratic on a long line of them
+    let rest = &self.rest()[1..];
+    match rest.bytes().position(|b| matches!(b, b'[' | b']' | b'\n')) {
+      Some(index) if rest.as_bytes()[index] == b']' => !rest[..index].trim_matches(is_space).is_empty(),
+      _ => false,
     }
   }
 
@@ -1521,6 +1520,26 @@ mod test {
       texts("SELECT [a], [b] FROM [dbo].[t]", Dialect::Generic),
       vec!["SELECT", "[a]", ",", "[b]", "FROM", "[dbo]", ".", "[t]"]
     );
+  }
+
+  #[test]
+  fn lexes_generic_brackets_closed_on_their_line_as_quoted_identifiers() {
+    fn first(text: &str) -> (TokenKind, &str) {
+      tokens(text, Dialect::Generic)[1]
+    }
+    assert_eq!(first("SELECT [a b]"), (QuotedIdent, "[a b]"));
+    assert_eq!(first("SELECT [a]\r\nFROM t"), (QuotedIdent, "[a]"));
+    // a carriage return on its own doesn't end the line
+    assert_eq!(first("SELECT [a\rb]"), (QuotedIdent, "[a\rb]"));
+    // not with another `[` or a line break before the `]`, with nothing but space in them, or without a `]`
+    assert_eq!(first("SELECT [[1], [2]]"), (OpenBracket, "["));
+    assert_eq!(first("SELECT [1,\n2]"), (OpenBracket, "["));
+    assert_eq!(first("SELECT [1,\r\n2]"), (OpenBracket, "["));
+    assert_eq!(first("SELECT []"), (OpenBracket, "["));
+    assert_eq!(first("SELECT [ ]"), (OpenBracket, "["));
+    assert_eq!(first("SELECT [ \r\n]"), (OpenBracket, "["));
+    assert_eq!(first("SELECT [a"), (OpenBracket, "["));
+    assert_eq!(first("SELECT ["), (OpenBracket, "["));
   }
 
   #[test]
