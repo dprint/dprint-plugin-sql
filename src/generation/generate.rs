@@ -879,8 +879,12 @@ impl ClauseScan {
       return is_query_start(&elements[i + len..]).then_some((SetOperator, len));
     }
 
-    // the statement after common table expressions (ex. `WITH a AS (..) UPDATE t SET ..`)
-    if self.mode == Mode::Query && self.last_kind == Some(With) {
+    // the statement after common table expressions (ex. `WITH a AS (..) UPDATE t SET ..`), which
+    // may be what an `EXPLAIN` is of, rather than the name of the first of them (ex. `WITH update AS`)
+    if self.last_kind == Some(With)
+      && (self.mode == Mode::Query || is_explain(elements))
+      && !prev_is(&["WITH", "RECURSIVE"])
+    {
       let mode = if is("INSERT") || is("UPSERT") || is("REPLACE") {
         Some(Mode::Insert)
       } else if is("UPDATE") {
@@ -921,7 +925,11 @@ impl ClauseScan {
       }
       let allowed = match self.mode {
         Mode::Other | Mode::Routine | Mode::Declare | Mode::Exec | Mode::AlterTable => {
-          i == 0 || self.query || prev_is(&["AS", "IS", "QUERY", "EXPLAIN", "ANALYZE", "VERBOSE", "RETURN", "FOR"])
+          i == 0
+            || self.query
+            || prev_is(&["AS", "IS", "QUERY", "EXPLAIN", "ANALYZE", "VERBOSE", "RETURN", "FOR"])
+            // not the `DO SELECT` of an `ON CONFLICT`, as above
+            || (is_explain(elements) && !prev_is(&["DO"]))
         }
         _ => true,
       };
@@ -936,7 +944,8 @@ impl ClauseScan {
     if is("WITH") && is_cte_start(elements, i) {
       let allowed = i == 0
         || (self.mode == Mode::Insert && !self.insert_body)
-        || prev_is(&["AS", "IS", "QUERY", "EXPLAIN", "ANALYZE", "VERBOSE"]);
+        || prev_is(&["AS", "IS", "QUERY", "EXPLAIN", "ANALYZE", "VERBOSE"])
+        || (!self.query && is_explain(elements));
       if allowed {
         self.query = true;
         self.insert_body = true;
@@ -2669,13 +2678,16 @@ fn is_query_start(elements: &[Element]) -> bool {
 }
 
 /// Whether the `WITH` at `i` begins common table expressions rather than a table hint or an
-/// option (ex. `WITH (NOLOCK)` or `WITH TIES`).
+/// option (ex. `WITH (NOLOCK)`, `WITH TIES` or `WITH SCHEMABINDING AS SELECT ..`), or the
+/// `WITH ORDINALITY AS t (..)` of a function, as the parser tells them apart.
 fn is_cte_start(elements: &[Element], i: usize) -> bool {
   let mut rest = elements[i + 1..].iter().filter(|e| !e.is_comment());
   match rest.next() {
     Some(e) if e.is_word("RECURSIVE") => true,
     Some(e) if e.is_kind(TokenKind::Word) || e.is_kind(TokenKind::QuotedIdent) => match rest.next() {
-      Some(e) if e.is_word("AS") => true,
+      Some(e) if e.is_word("AS") => rest.next().is_some_and(|e| {
+        matches!(e, Element::Group(group) if group.is_paren()) || e.is_word("MATERIALIZED") || e.is_word("NOT")
+      }),
       Some(Element::Group(_)) => rest.next().is_some_and(|e| e.is_word("AS")),
       _ => false,
     },
@@ -2696,6 +2708,15 @@ fn for_names_command(elements: &[Element], i: usize) -> bool {
   let is_grant_option =
     before_for.next().is_some_and(|e| e.is_word("OPTION")) && before_for.next().is_some_and(|e| e.is_word("GRANT"));
   is_policy || is_grant_option
+}
+
+/// Whether the elements are an `EXPLAIN`, whose query follows any options it has, which may end in
+/// brackets or a word (ex. `EXPLAIN (ANALYZE) SELECT ..` or SQLite's `EXPLAIN QUERY PLAN SELECT ..`).
+fn is_explain(elements: &[Element]) -> bool {
+  elements
+    .iter()
+    .find(|e| !e.is_comment())
+    .is_some_and(|e| e.is_word("EXPLAIN"))
 }
 
 /// Whether the elements are written over several lines however wide the line is, because of a

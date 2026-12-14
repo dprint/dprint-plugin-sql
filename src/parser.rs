@@ -227,9 +227,11 @@ impl<'a> Parser<'a> {
       if !elements.is_empty() && self.ends_statement(token, stops, &state, false) {
         break;
       }
-      // the query of a view or a `CREATE TABLE .. AS`, which is written as one
-      let is_cte_after_as = token.is_word("WITH")
-        && state.prev_word.is_some_and(|word| word.eq_ignore_ascii_case("AS"))
+      // the query of a view or a `CREATE TABLE .. AS`, or the statement an `EXPLAIN` is of, which
+      // is written as one
+      let is_inner_cte = token.is_word("WITH")
+        && (state.prev_word.is_some_and(|word| word.eq_ignore_ascii_case("AS"))
+          || state.head.is_some_and(|head| head.eq_ignore_ascii_case("EXPLAIN")))
         && self.is_cte_start(self.pos);
       let element = self.parse_element(&state)?;
       let ends = matches!(
@@ -241,7 +243,7 @@ impl<'a> Parser<'a> {
         && element
           .as_token()
           .is_some_and(|token| token.is_word("IS") || token.is_word("AS"));
-      state.cte_seen |= is_cte_after_as;
+      state.cte_seen |= is_inner_cte;
       state.routine_body_seen |= is_routine_body_start;
       elements.push(element);
       if ends {
@@ -531,9 +533,9 @@ impl<'a> Parser<'a> {
               TokenKind::CloseParen => {
                 depth -= 1;
                 if depth == 0 {
-                  return self
-                    .tokens
-                    .get(index + 1 + i + 1)
+                  return self.tokens[index + 1 + i + 1..]
+                    .iter()
+                    .find(|token| !token.is_comment())
                     .is_some_and(|token| token.is_word("AS"));
                 }
               }
@@ -1461,7 +1463,8 @@ struct StatementState<'a> {
   object_kind_seen: bool,
   /// Whether the `SET` of an `UPDATE` has been seen.
   update_set_seen: bool,
-  /// Whether a `WITH` after an `AS` that begins common table expressions has been seen.
+  /// Whether a `WITH` that begins common table expressions after an `AS`, or in an `EXPLAIN`, has
+  /// been seen.
   cte_seen: bool,
   /// Whether the `AS` or `IS` before the body of a routine has been seen.
   routine_body_seen: bool,
