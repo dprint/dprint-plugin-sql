@@ -709,13 +709,12 @@ impl<'a> Lexer<'a, '_> {
     if follows_value || self.open_brackets > 0 {
       return false;
     }
-    let line = self.rest_of_line();
-    match line[1..].find(']') {
-      Some(index) => {
-        let content = &line[1..1 + index];
-        !content.is_empty() && !content.contains('[') && !content.trim_matches(is_space).is_empty()
-      }
-      None => false,
+    // only as far as the first `[`, `]` or line break, since reading the rest of the line at each `[`
+    // is quadratic on a long line of them
+    let rest = &self.rest()[1..];
+    match rest.bytes().position(|b| matches!(b, b'[' | b']' | b'\n')) {
+      Some(index) if rest.as_bytes()[index] == b']' => !rest[..index].trim_matches(is_space).is_empty(),
+      _ => false,
     }
   }
 
@@ -730,7 +729,13 @@ impl<'a> Lexer<'a, '_> {
     match self.text[start + 2..].find(close) {
       Some(index) => {
         self.pos = start + 2 + index + 2;
-        let ends_line = self.rest_of_line().trim_matches(is_space).is_empty();
+        // only as far as the first character that isn't whitespace, since reading the rest of the
+        // line after each tag is quadratic on a long line of them
+        let ends_line = self
+          .rest()
+          .chars()
+          .find(|&c| c == '\n' || !is_space(c))
+          .is_none_or(|c| c == '\n');
         let is_tag = close != "}}";
         Ok(if is_tag && self.line_start && ends_line {
           TokenKind::TemplateLine
@@ -1524,6 +1529,26 @@ mod test {
   }
 
   #[test]
+  fn lexes_generic_brackets_closed_on_their_line_as_quoted_identifiers() {
+    fn first(text: &str) -> (TokenKind, &str) {
+      tokens(text, Dialect::Generic)[1]
+    }
+    assert_eq!(first("SELECT [a b]"), (QuotedIdent, "[a b]"));
+    assert_eq!(first("SELECT [a]\r\nFROM t"), (QuotedIdent, "[a]"));
+    // a carriage return on its own doesn't end the line
+    assert_eq!(first("SELECT [a\rb]"), (QuotedIdent, "[a\rb]"));
+    // not with another `[` or a line break before the `]`, with nothing but space in them, or without a `]`
+    assert_eq!(first("SELECT [[1], [2]]"), (OpenBracket, "["));
+    assert_eq!(first("SELECT [1,\n2]"), (OpenBracket, "["));
+    assert_eq!(first("SELECT [1,\r\n2]"), (OpenBracket, "["));
+    assert_eq!(first("SELECT []"), (OpenBracket, "["));
+    assert_eq!(first("SELECT [ ]"), (OpenBracket, "["));
+    assert_eq!(first("SELECT [ \r\n]"), (OpenBracket, "["));
+    assert_eq!(first("SELECT [a"), (OpenBracket, "["));
+    assert_eq!(first("SELECT ["), (OpenBracket, "["));
+  }
+
+  #[test]
   fn lexes_comments() {
     assert_eq!(
       tokens("a -- c\r\nb /* x /* y */ z */ c", Dialect::PostgreSql),
@@ -1693,6 +1718,21 @@ mod test {
       tokens("{{ config(x=1) }}\nSELECT 1", Dialect::Generic)[0],
       (Template, "{{ config(x=1) }}")
     );
+  }
+
+  #[test]
+  fn lexes_template_tags_followed_by_whitespace_as_on_their_own_lines() {
+    fn first(text: &str) -> TokenKind {
+      tokens(text, Dialect::Generic)[0].0
+    }
+    assert_eq!(first("{% if x %}\nSELECT 1"), TemplateLine);
+    assert_eq!(first("{% if x %} \t\r\nSELECT 1"), TemplateLine);
+    assert_eq!(first("{% if x %}"), TemplateLine);
+    assert_eq!(first("{% if x %}  "), TemplateLine);
+    assert_eq!(first("{% if x %} SELECT 1"), Template);
+    // a carriage return on its own doesn't end the line, and whitespace beyond ASCII isn't space
+    assert_eq!(first("{% if x %}\rSELECT 1"), Template);
+    assert_eq!(first("{% if x %}\u{a0}\nSELECT 1"), Template);
   }
 
   #[test]
