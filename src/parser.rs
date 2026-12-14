@@ -533,9 +533,9 @@ impl<'a> Parser<'a> {
               TokenKind::CloseParen => {
                 depth -= 1;
                 if depth == 0 {
-                  return self
-                    .tokens
-                    .get(index + 1 + i + 1)
+                  return self.tokens[index + 1 + i + 1..]
+                    .iter()
+                    .find(|token| !token.is_comment())
                     .is_some_and(|token| token.is_word("AS"));
                 }
               }

@@ -68,6 +68,25 @@ SET a = c.x
 FROM c
 WHERE t.id = c.x;
 
+== should not separate a statement from common table expressions with a comment before their as ==
+CREATE VIEW v AS WITH a (x) /* c */ AS (SELECT 1) SELECT x FROM a;
+EXPLAIN WITH a (x) -- c
+AS (SELECT 1) UPDATE t SET y = a.x FROM a WHERE t.id = a.x;
+
+[expect]
+CREATE VIEW v AS
+WITH a (x) /* c */ AS (SELECT 1)
+SELECT x
+FROM a;
+
+EXPLAIN
+WITH a (x) -- c
+AS (SELECT 1)
+UPDATE t
+SET y = a.x
+FROM a
+WHERE t.id = a.x;
+
 == should not separate the declarations of a trigger from it ==
 CREATE OR REPLACE TRIGGER t BEFORE INSERT ON x FOR EACH ROW
 DECLARE
