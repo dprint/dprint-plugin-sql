@@ -2690,8 +2690,12 @@ fn for_names_command(elements: &[Element], i: usize) -> bool {
   let mut significant = elements.iter().filter(|e| !e.is_comment());
   let is_policy =
     significant.next().is_some_and(|e| e.is_word("CREATE")) && significant.next().is_some_and(|e| e.is_word("POLICY"));
-  let before_for = elements[..i].iter().rev().filter(|e| !e.is_comment()).nth(1);
-  is_policy || before_for.is_some_and(|e| e.is_word("OPTION"))
+  // the words before the `FOR`, which are `GRANT OPTION` rather than a cursor's name (ex. `OPEN
+  // option FOR SELECT ..`)
+  let mut before_for = elements[..i].iter().rev().filter(|e| !e.is_comment()).skip(1);
+  let is_grant_option =
+    before_for.next().is_some_and(|e| e.is_word("OPTION")) && before_for.next().is_some_and(|e| e.is_word("GRANT"));
+  is_policy || is_grant_option
 }
 
 /// Whether the elements are written over several lines however wide the line is, because of a
