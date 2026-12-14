@@ -57,6 +57,17 @@ WITH c AS (SELECT 1 AS x)
 SELECT x
 FROM c;
 
+== should not separate the statement an explain is of from its common table expressions ==
+EXPLAIN (COSTS OFF) WITH c AS (SELECT 1 AS x) UPDATE t SET a = c.x FROM c WHERE t.id = c.x;
+
+[expect]
+EXPLAIN (COSTS OFF)
+WITH c AS (SELECT 1 AS x)
+UPDATE t
+SET a = c.x
+FROM c
+WHERE t.id = c.x;
+
 == should not separate the declarations of a trigger from it ==
 CREATE OR REPLACE TRIGGER t BEFORE INSERT ON x FOR EACH ROW
 DECLARE

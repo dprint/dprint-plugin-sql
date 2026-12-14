@@ -879,8 +879,9 @@ impl ClauseScan {
       return is_query_start(&elements[i + len..]).then_some((SetOperator, len));
     }
 
-    // the statement after common table expressions (ex. `WITH a AS (..) UPDATE t SET ..`)
-    if self.mode == Mode::Query && self.last_kind == Some(With) {
+    // the statement after common table expressions (ex. `WITH a AS (..) UPDATE t SET ..`), which
+    // may be what an `EXPLAIN` is of
+    if (self.mode == Mode::Query || is_explain(elements)) && self.last_kind == Some(With) {
       let mode = if is("INSERT") || is("UPSERT") || is("REPLACE") {
         Some(Mode::Insert)
       } else if is("UPDATE") {

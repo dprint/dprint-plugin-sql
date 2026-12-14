@@ -242,6 +242,24 @@ SELECT a
 FROM c
 WHERE a = 1;
 
+== should format the statement after the common table expressions of an explain ==
+EXPLAIN (COSTS OFF) WITH c AS (SELECT a FROM t) UPDATE u SET a = c.a FROM c WHERE u.id = c.a RETURNING u.id;
+EXPLAIN WITH c AS (INSERT INTO t VALUES (1) RETURNING a) DELETE FROM u USING c WHERE u.a = c.a;
+
+[expect]
+EXPLAIN (COSTS OFF)
+WITH c AS (SELECT a FROM t)
+UPDATE u
+SET a = c.a
+FROM c
+WHERE u.id = c.a
+RETURNING u.id;
+EXPLAIN
+WITH c AS (INSERT INTO t VALUES (1) RETURNING a)
+DELETE FROM u
+USING c
+WHERE u.a = c.a;
+
 == should format the query an explained insert inserts ==
 EXPLAIN (COSTS OFF) INSERT INTO t (a, b) SELECT a, b FROM u WHERE x = 1;
 
