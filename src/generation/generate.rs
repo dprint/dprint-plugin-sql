@@ -881,8 +881,8 @@ impl ClauseScan {
 
     // the statement after common table expressions (ex. `WITH a AS (..) UPDATE t SET ..`), which
     // may be what an `EXPLAIN` is of, rather than the name of the first of them (ex. `WITH update AS`)
-    if (self.mode == Mode::Query || is_explain(elements))
-      && self.last_kind == Some(With)
+    if self.last_kind == Some(With)
+      && (self.mode == Mode::Query || is_explain(elements))
       && !prev_is(&["WITH", "RECURSIVE"])
     {
       let mode = if is("INSERT") || is("UPSERT") || is("REPLACE") {
