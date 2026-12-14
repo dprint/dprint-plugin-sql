@@ -729,7 +729,13 @@ impl<'a> Lexer<'a, '_> {
     match self.text[start + 2..].find(close) {
       Some(index) => {
         self.pos = start + 2 + index + 2;
-        let ends_line = self.rest_of_line().trim_matches(is_space).is_empty();
+        // only as far as the first character that isn't whitespace, since reading the rest of the
+        // line after each tag is quadratic on a long line of them
+        let ends_line = self
+          .rest()
+          .chars()
+          .find(|&c| c == '\n' || !is_space(c))
+          .is_none_or(|c| c == '\n');
         let is_tag = close != "}}";
         Ok(if is_tag && self.line_start && ends_line {
           TokenKind::TemplateLine
@@ -1712,6 +1718,21 @@ mod test {
       tokens("{{ config(x=1) }}\nSELECT 1", Dialect::Generic)[0],
       (Template, "{{ config(x=1) }}")
     );
+  }
+
+  #[test]
+  fn lexes_template_tags_followed_by_whitespace_as_on_their_own_lines() {
+    fn first(text: &str) -> TokenKind {
+      tokens(text, Dialect::Generic)[0].0
+    }
+    assert_eq!(first("{% if x %}\nSELECT 1"), TemplateLine);
+    assert_eq!(first("{% if x %} \t\r\nSELECT 1"), TemplateLine);
+    assert_eq!(first("{% if x %}"), TemplateLine);
+    assert_eq!(first("{% if x %}  "), TemplateLine);
+    assert_eq!(first("{% if x %} SELECT 1"), Template);
+    // a carriage return on its own doesn't end the line, and whitespace beyond ASCII isn't space
+    assert_eq!(first("{% if x %}\rSELECT 1"), Template);
+    assert_eq!(first("{% if x %}\u{a0}\nSELECT 1"), Template);
   }
 
   #[test]
