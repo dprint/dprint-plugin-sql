@@ -29,6 +29,39 @@ SELECT
   arr[1, 2] AS n,
   [[6, 7], [8]] AS o;
 
+== should keep an array after a space, with a bracket in a string or broken before its end over several lines ==
+SELECT ARRAY [1,
+  2] AS a, [1,
+  ']'] AS b, [1, 2
+] AS c;
+
+[expect]
+SELECT
+  ARRAY [
+    1,
+    2
+  ] AS a,
+  [
+    1,
+    ']'
+  ] AS b,
+  [
+    1,
+    2
+  ] AS c;
+
+== should keep brackets within an array against it when they're over several lines ==
+SELECT [(
+  1111111111,
+  2222222222
+)] AS x;
+
+[expect]
+SELECT [(
+  1111111111,
+  2222222222
+)] AS x;
+
 == should not read an alias in a trigger as declarations ==
 CREATE TRIGGER t AFTER UPDATE ON p REFERENCING OLD TABLE AS old_table FOR EACH STATEMENT EXECUTE PROCEDURE f(); CREATE TRIGGER u AFTER UPDATE ON p REFERENCING NEW TABLE AS new_table FOR EACH STATEMENT EXECUTE PROCEDURE f(); SELECT 1;
 
