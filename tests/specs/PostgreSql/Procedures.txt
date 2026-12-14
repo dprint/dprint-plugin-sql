@@ -81,6 +81,16 @@ DECLARE c CURSOR FOR SELECT * FROM t WHERE a = 1;
 FETCH NEXT FROM c;
 CLOSE c;
 
+== should format the query a cursor named option is opened for ==
+OPEN option FOR SELECT id, name, email, created_at, updated_at, status FROM users WHERE status = 'active' ORDER BY created_at;
+
+[expect]
+OPEN option FOR
+  SELECT id, name, email, created_at, updated_at, status
+  FROM users
+  WHERE status = 'active'
+  ORDER BY created_at;
+
 == should keep a comment at the start of an exception section ==
 DO $$ BEGIN
   NULL;

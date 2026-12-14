@@ -906,6 +906,11 @@ impl ClauseScan {
       if prev_is(&["DO"]) && self.conflict_seen {
         return None;
       }
+      // nor is the command of a policy or a privilege whose grant option is revoked (ex. `CREATE
+      // POLICY p ON t FOR SELECT` or `REVOKE GRANT OPTION FOR SELECT ON t`)
+      if prev_is(&["FOR"]) && for_names_command(elements, i) {
+        return None;
+      }
       // a second query on the line of the first isn't one of its clauses, since once it starts a
       // line the generic dialect reads it as a statement of its own
       if self.query_started
@@ -2676,6 +2681,21 @@ fn is_cte_start(elements: &[Element], i: usize) -> bool {
     },
     _ => false,
   }
+}
+
+/// Whether the `FOR` before the word at `i` is followed by the command a policy is for or by the
+/// privilege whose grant option is revoked (ex. `CREATE POLICY p ON t FOR SELECT` or `REVOKE GRANT
+/// OPTION FOR SELECT ON t`), rather than by the query of a cursor.
+fn for_names_command(elements: &[Element], i: usize) -> bool {
+  let mut significant = elements.iter().filter(|e| !e.is_comment());
+  let is_policy =
+    significant.next().is_some_and(|e| e.is_word("CREATE")) && significant.next().is_some_and(|e| e.is_word("POLICY"));
+  // the words before the `FOR`, which are `GRANT OPTION` rather than a cursor's name (ex. `OPEN
+  // option FOR SELECT ..`)
+  let mut before_for = elements[..i].iter().rev().filter(|e| !e.is_comment()).skip(1);
+  let is_grant_option =
+    before_for.next().is_some_and(|e| e.is_word("OPTION")) && before_for.next().is_some_and(|e| e.is_word("GRANT"));
+  is_policy || is_grant_option
 }
 
 /// Whether the elements are written over several lines however wide the line is, because of a

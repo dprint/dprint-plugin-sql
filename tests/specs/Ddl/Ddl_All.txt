@@ -101,6 +101,22 @@ GRANT SELECT, INSERT ON t TO u WITH GRANT OPTION; REVOKE ALL ON t FROM u;
 GRANT SELECT, INSERT ON t TO u WITH GRANT OPTION;
 REVOKE ALL ON t FROM u;
 
+== should format the privilege of a revoked grant option ==
+REVOKE   GRANT   OPTION   FOR   SELECT   ON   t   FROM   u   CASCADE;
+
+[expect]
+REVOKE GRANT OPTION FOR SELECT ON t FROM u CASCADE;
+
+== should format a create policy ==
+CREATE   POLICY   p   ON   t   FOR   SELECT   USING   (owner = current_user);
+CREATE POLICY p2 ON t AS PERMISSIVE FOR SELECT TO a, b USING (true);
+CREATE POLICY p3 ON t FOR INSERT WITH CHECK (owner = current_user);
+
+[expect]
+CREATE POLICY p ON t FOR SELECT USING (owner = current_user);
+CREATE POLICY p2 ON t AS PERMISSIVE FOR SELECT TO a, b USING (true);
+CREATE POLICY p3 ON t FOR INSERT WITH CHECK (owner = current_user);
+
 == should format a create schema ==
 CREATE   SCHEMA   IF   NOT   EXISTS   app   AUTHORIZATION   admin;
 
