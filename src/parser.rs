@@ -33,6 +33,7 @@ pub fn parse<'a>(tokens: &'a [Token<'a>], dialect: Dialect, bump: &'a Bump) -> R
     pos: 0,
     dialect,
     depth: 0,
+    open_brackets: 0,
     not_declarations: false,
     failed_constructs: HashSet::new(),
     failed_declarations: HashSet::new(),
@@ -79,6 +80,8 @@ struct Parser<'a> {
   pos: usize,
   dialect: Dialect,
   depth: usize,
+  /// How many `[` that aren't quoted identifiers are open, as the lexer counts them.
+  open_brackets: usize,
   /// Set when a list of declarations reaches something that isn't one.
   not_declarations: bool,
   /// Where a block, loop or other construct was tried and turned out not to be one (ex. a `BEGIN`
@@ -1206,12 +1209,17 @@ impl<'a> Parser<'a> {
 
   fn parse_group(&mut self) -> Result<Group<'a>, SyntaxError> {
     self.enter()?;
+    let open_index = self.pos;
     let open = self.advance();
     let close_kind = match open.kind {
       TokenKind::OpenParen => TokenKind::CloseParen,
       TokenKind::OpenBracket => TokenKind::CloseBracket,
       _ => TokenKind::CloseBrace,
     };
+    let is_bracket = open.kind == TokenKind::OpenBracket;
+    // brackets within an array's brackets are another array, however they're written
+    let in_array = self.open_brackets > 0;
+    self.open_brackets += usize::from(is_bracket);
     let mut elements = BumpVec::new_in(self.bump);
     loop {
       let Some(token) = self.peek() else {
@@ -1228,13 +1236,37 @@ impl<'a> Parser<'a> {
       }
       elements.push(self.parse_element(&StatementState::default())?);
     }
+    self.open_brackets -= usize::from(is_bracket);
+    let close_index = self.pos;
     let close = self.advance();
     self.leave();
     Ok(Group {
       open,
       elements: elements.into_bump_slice(),
       close,
+      keep_multi_line: is_bracket && !in_array && self.reads_as_identifier_on_one_line(open_index, close_index),
     })
+  }
+
+  /// Whether the generic dialect would read the brackets from the `[` at `open` to the `]` at `close`,
+  /// which aren't within an array's, as a T-SQL quoted identifier if they were written on one line,
+  /// as it reads such a `[` that doesn't follow a value when the first `]` after it on its line comes
+  /// before any other `[`.
+  fn reads_as_identifier_on_one_line(&self, open: usize, close: usize) -> bool {
+    let follows_value =
+      !self.tokens[open].space_before && open > 0 && crate::lexer::ends_value(self.tokens[open - 1].kind);
+    if self.dialect != Dialect::Generic || follows_value {
+      return false;
+    }
+    let contents = &self.tokens[open + 1..close];
+    for token in contents {
+      // the first `]` on the line, the `[` of another array or the end of the line
+      if let Some(b) = token.text.bytes().find(|b| matches!(b, b'[' | b']' | b'\n')) {
+        return b == b']';
+      }
+    }
+    // the `]` that closes the brackets, after what's within them
+    !contents.is_empty()
   }
 
   fn parse_case(&mut self) -> Result<Option<Case<'a>>, SyntaxError> {

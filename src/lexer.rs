@@ -703,18 +703,8 @@ impl<'a> Lexer<'a, '_> {
   /// is harmless: a quoted identifier is written as it is, so all that's lost is formatting
   /// within the brackets.
   fn generic_bracket_is_identifier(&self) -> bool {
-    let follows_value = !self.space
-      && self.newlines == 0
-      && self.tokens.last().is_some_and(|token| {
-        matches!(
-          token.kind,
-          TokenKind::Word
-            | TokenKind::QuotedIdent
-            | TokenKind::CloseParen
-            | TokenKind::CloseBracket
-            | TokenKind::Variable
-        )
-      });
+    let follows_value =
+      !self.space && self.newlines == 0 && self.tokens.last().is_some_and(|token| ends_value(token.kind));
     // brackets within an array's brackets are another array (ex. `ARRAY[[1, 2], [3, 4]]`)
     if follows_value || self.open_brackets > 0 {
       return false;
@@ -1361,6 +1351,15 @@ fn is_sql_plus_command(first_word: &str, rest: &str) -> bool {
       .is_some_and(|word| word.eq_ignore_ascii_case("immediate"));
   }
   COMMANDS.iter().any(|c| c.eq_ignore_ascii_case(first_word))
+}
+
+/// Whether a token of this kind may end a value, which a `[` written against it follows (ex. `arr[1]`
+/// or `ARRAY[1, 2]`), so that the `[` isn't a T-SQL quoted identifier in the generic dialect.
+pub fn ends_value(kind: TokenKind) -> bool {
+  matches!(
+    kind,
+    TokenKind::Word | TokenKind::QuotedIdent | TokenKind::CloseParen | TokenKind::CloseBracket | TokenKind::Variable
+  )
 }
 
 /// Whether `c` can start an identifier. Whitespace beyond ASCII is part of an identifier in

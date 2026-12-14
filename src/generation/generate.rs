@@ -1975,9 +1975,10 @@ fn gen_group<'a>(group: &Group<'a>, context: &mut Context<'a>) -> PrintItems<'a>
 }
 
 /// Whether the brackets are written over several lines however wide the line is: when the author
-/// started their contents on a new line, or when something within them can't be written on one.
-/// Brackets that are the only thing within them stay against them however they're written, so
-/// they don't count.
+/// started their contents on a new line, when something within them can't be written on one, or
+/// when they'd be read as something else on one. Brackets that are the only thing within them stay
+/// against them however they're written, so they don't count, though brackets that would be read as
+/// something else on one line are still kept off it when the brackets within them may be on one.
 fn group_forces_multi_line(group: &Group) -> bool {
   let starts_new_line = group
     .elements
@@ -1985,8 +1986,10 @@ fn group_forces_multi_line(group: &Group) -> bool {
     .is_some_and(|e| e.first_token().newlines_before > 0);
   starts_new_line
     || match lone_group(group.elements) {
-      Some(_) => group.elements.iter().any(|e| e.is_line_comment()),
-      None => is_known_multi_line(group.elements),
+      Some(inner) => {
+        group.elements.iter().any(|e| e.is_line_comment()) || (group.keep_multi_line && !group_forces_multi_line(inner))
+      }
+      None => group.keep_multi_line || is_known_multi_line(group.elements),
     }
 }
 
