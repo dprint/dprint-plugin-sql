@@ -103,3 +103,16 @@ SELECT * FROM t WITH (NOLOCK) WHERE a = 1;
 SELECT *
 FROM t WITH (NOLOCK)
 WHERE a = 1;
+
+== should read a cte named like a statement as a cte ==
+WITH replace AS (SELECT 1 AS x) SELECT x FROM replace;
+EXPLAIN WITH update AS (SELECT 1 AS x) SELECT x FROM update;
+
+[expect]
+WITH replace AS (SELECT 1 AS x)
+SELECT x
+FROM replace;
+EXPLAIN
+WITH update AS (SELECT 1 AS x)
+SELECT x
+FROM update;
