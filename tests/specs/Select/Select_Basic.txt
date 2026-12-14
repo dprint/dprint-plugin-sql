@@ -241,3 +241,28 @@ WITH c AS (SELECT a FROM t)
 SELECT a
 FROM c
 WHERE a = 1;
+
+== should format the query an explained insert inserts ==
+EXPLAIN (COSTS OFF) INSERT INTO t (a, b) SELECT a, b FROM u WHERE x = 1;
+
+[expect]
+EXPLAIN (COSTS OFF) INSERT INTO t (a, b)
+SELECT a, b
+FROM u
+WHERE x = 1;
+
+== should not format what follows the do of an explained on conflict as a query ==
+EXPLAIN (COSTS OFF) INSERT INTO t VALUES (1) ON CONFLICT (k) DO SELECT FOR KEY SHARE RETURNING *;
+
+[expect]
+EXPLAIN (COSTS OFF) INSERT INTO t VALUES (1) ON CONFLICT (k) DO SELECT FOR KEY SHARE RETURNING *;
+
+== should not read a function's with ordinality or an option as common table expressions in an explain ==
+EXPLAIN (COSTS OFF) UPDATE t SET a = u.v FROM unnest(ARRAY[1, 2]) WITH ORDINALITY AS u(v, n) WHERE t.id = u.n;
+EXPLAIN CREATE VIEW v WITH SCHEMABINDING AS SELECT a FROM t;
+
+[expect]
+EXPLAIN (COSTS OFF) UPDATE t SET a = u.v FROM unnest(ARRAY[1, 2]) WITH ORDINALITY AS u(v, n) WHERE t.id = u.n;
+EXPLAIN CREATE VIEW v WITH SCHEMABINDING AS
+SELECT a
+FROM t;

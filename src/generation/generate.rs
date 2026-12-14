@@ -924,7 +924,8 @@ impl ClauseScan {
           i == 0
             || self.query
             || prev_is(&["AS", "IS", "QUERY", "EXPLAIN", "ANALYZE", "VERBOSE", "RETURN", "FOR"])
-            || is_explain(elements)
+            // not the `DO SELECT` of an `ON CONFLICT`, as above
+            || (is_explain(elements) && !prev_is(&["DO"]))
         }
         _ => true,
       };
@@ -2673,13 +2674,16 @@ fn is_query_start(elements: &[Element]) -> bool {
 }
 
 /// Whether the `WITH` at `i` begins common table expressions rather than a table hint or an
-/// option (ex. `WITH (NOLOCK)` or `WITH TIES`).
+/// option (ex. `WITH (NOLOCK)`, `WITH TIES` or `WITH SCHEMABINDING AS SELECT ..`), or the
+/// `WITH ORDINALITY AS t (..)` of a function, as the parser tells them apart.
 fn is_cte_start(elements: &[Element], i: usize) -> bool {
   let mut rest = elements[i + 1..].iter().filter(|e| !e.is_comment());
   match rest.next() {
     Some(e) if e.is_word("RECURSIVE") => true,
     Some(e) if e.is_kind(TokenKind::Word) || e.is_kind(TokenKind::QuotedIdent) => match rest.next() {
-      Some(e) if e.is_word("AS") => true,
+      Some(e) if e.is_word("AS") => rest.next().is_some_and(|e| {
+        matches!(e, Element::Group(group) if group.is_paren()) || e.is_word("MATERIALIZED") || e.is_word("NOT")
+      }),
       Some(Element::Group(_)) => rest.next().is_some_and(|e| e.is_word("AS")),
       _ => false,
     },
